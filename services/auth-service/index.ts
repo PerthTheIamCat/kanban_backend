@@ -5,7 +5,9 @@ import sensible from "@fastify/sensible";
 import jwt from "@fastify/jwt";
 import { PrismaClient } from "./generated/prisma/index.js";
 import { z } from "zod";
-import { compare, hash } from "bcryptjs";
+import bcrypt from "bcryptjs";
+
+const { compare, hash } = bcrypt;
 
 const prisma = new PrismaClient();
 

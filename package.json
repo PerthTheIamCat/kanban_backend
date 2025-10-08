@@ -12,7 +12,8 @@
     "dev:user": "npm run dev --workspace services/user-service",
     "dev:member": "npm run dev --workspace services/membership-service",
     "prisma:generate": "npm run prisma:generate --workspace services/auth-service && npm run prisma:generate --workspace services/board-service && npm run prisma:generate --workspace services/task-service && npm run prisma:generate --workspace services/user-service && npm run prisma:generate --workspace services/membership-service",
-    "prisma:deploy": "npm run prisma:migrate --workspace services/auth-service && npm run prisma:migrate --workspace services/board-service && npm run prisma:migrate --workspace services/task-service && npm run prisma:migrate --workspace services/user-service && npm run prisma:migrate --workspace services/membership-service"
+    "prisma:deploy": "npm run prisma:migrate --workspace services/auth-service && npm run prisma:migrate --workspace services/board-service && npm run prisma:migrate --workspace services/task-service && npm run prisma:migrate --workspace services/user-service && npm run prisma:migrate --workspace services/membership-service",
+    "prisma:push": "npm run prisma:push --workspace services/task-service"
   },
   "keywords": [],
   "author": "",
@@ -24,6 +25,10 @@
     "services/*"
   ],
   "devDependencies": {
-    "concurrently": "^9.2.1"
+    "concurrently": "^9.2.1",
+    "prisma": "^6.17.0"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.17.0"
   }
 }

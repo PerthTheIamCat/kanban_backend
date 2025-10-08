@@ -38,6 +38,8 @@ Important variables:
 ```bash
 npm install
 npm run prisma:generate
+# Creates/updates tables across every service (uses the task-service schema superset)
+npm run prisma:push
 ```
 
 > The workspace runs Prisma 5.22 to keep NodeNext-friendly builds stable.
@@ -51,7 +53,7 @@ npm run prisma:deploy
 ```
 
 > Each service keeps its own `prisma` folder. When you run the commands above they execute against every workspace.
-> Need to run a single Prisma command? Execute it in the desired service directory with `node ../../scripts/prisma-run.mjs <command ...>`.
+> `npm run prisma:push` relies on the task-service schema, which contains the full shared data model, so all tables are provisioned without dropping other services’ objects. To run a command for a single service directly, execute it in that service directory with `node ../../scripts/prisma-run.mjs <command ...>`.
 
 ## Run All Services
 
