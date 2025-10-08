@@ -2,7 +2,7 @@ import "dotenv/config";
 import Fastify, { FastifyRequest } from "fastify";
 import sensible from "@fastify/sensible";
 import cors from "@fastify/cors";
-import { PrismaClient, Role } from "./generated/prisma/index.js";
+import { Prisma, PrismaClient, Role } from "./generated/prisma/index.js";
 import { z } from "zod";
 
 const prisma = new PrismaClient();
@@ -16,6 +16,8 @@ const app = Fastify({
 await app.register(sensible);
 await app.register(cors, {
   origin: process.env.ALLOW_ORIGIN?.split(",") ?? true,
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+  allowedHeaders: ["authorization", "content-type"],
 });
 
 app.setErrorHandler((error, request, reply) => {
@@ -281,6 +283,23 @@ app.patch("/boards/:boardId", async (request) => {
   return board;
 });
 
+app.delete("/boards/:boardId", async (request, reply) => {
+  const userId = requireUserId(request);
+  const params = boardIdParams.parse(request.params);
+  await assertBoardAccess(params.boardId, userId, [Role.owner]);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw(
+      Prisma.sql`DELETE FROM "tasks" WHERE "board_id" = ${params.boardId}`,
+    );
+    await tx.boardColumn.deleteMany({ where: { boardId: params.boardId } });
+    await tx.boardMember.deleteMany({ where: { boardId: params.boardId } });
+    await tx.board.delete({ where: { id: params.boardId } });
+  });
+
+  return reply.code(204).send();
+});
+
 app.post("/boards/:boardId/columns", async (request, reply) => {
   const userId = requireUserId(request);
   const params = boardIdParams.parse(request.params);
@@ -344,6 +363,12 @@ app.patch("/boards/:boardId/columns/:columnId", async (request) => {
       throw app.httpErrors.notFound("Column not found");
     }
 
+    const originalPosition = column.position;
+    await tx.boardColumn.update({
+      where: { id: params.columnId },
+      data: { position: 0 },
+    });
+
     let targetPosition = payload.position ?? column.position;
     if (payload.position) {
       const total = await tx.boardColumn.count({
@@ -353,14 +378,14 @@ app.patch("/boards/:boardId/columns/:columnId", async (request) => {
         throw app.httpErrors.badRequest("Position out of range");
       }
 
-      if (payload.position !== column.position) {
-        if (payload.position < column.position) {
+      if (payload.position !== originalPosition) {
+        if (payload.position < originalPosition) {
           await tx.boardColumn.updateMany({
             where: {
               boardId: params.boardId,
               position: {
                 gte: payload.position,
-                lt: column.position,
+                lt: originalPosition,
               },
             },
             data: {
@@ -372,7 +397,7 @@ app.patch("/boards/:boardId/columns/:columnId", async (request) => {
             where: {
               boardId: params.boardId,
               position: {
-                gt: column.position,
+                gt: originalPosition,
                 lte: payload.position,
               },
             },
@@ -400,6 +425,52 @@ app.patch("/boards/:boardId/columns/:columnId", async (request) => {
 
     return updated;
   });
+});
+
+app.delete("/boards/:boardId/columns/:columnId", async (request, reply) => {
+  const userId = requireUserId(request);
+  const params = columnIdParams.parse(request.params);
+  await assertBoardAccess(params.boardId, userId);
+
+  await prisma.$transaction(async (tx) => {
+    const column = await tx.boardColumn.findUnique({
+      where: { id: params.columnId },
+      select: { boardId: true, position: true },
+    });
+    if (!column || column.boardId !== params.boardId) {
+      throw app.httpErrors.notFound("Column not found");
+    }
+
+    await tx.$executeRaw(
+      Prisma.sql`DELETE FROM "tasks" WHERE "column_id" = ${params.columnId}`,
+    );
+
+    await tx.boardColumn.delete({ where: { id: params.columnId } });
+
+    const siblings = await tx.boardColumn.findMany({
+      where: { boardId: params.boardId },
+      orderBy: { position: "asc" },
+    });
+    for (let index = 0; index < siblings.length; index++) {
+      const sibling = siblings[index];
+      if (!sibling) continue;
+
+      const desired = index + 1;
+      if (sibling.position !== desired) {
+        await tx.boardColumn.update({
+          where: { id: sibling.id },
+          data: { position: desired },
+        });
+      }
+    }
+
+    await tx.board.update({
+      where: { id: params.boardId },
+      data: { updatedAt: new Date() },
+    });
+  });
+
+  return reply.code(204).send();
 });
 
 const port = Number(process.env.PORT || 4101);

@@ -282,6 +282,8 @@ app.patch("/tasks/:taskId", async (request) => {
     }
 
     const { board } = await assertBoardMembership(task.boardId, userId);
+    const originalColumnId = task.columnId;
+    const originalPosition = task.position;
     if (payload.columnId) {
       const newColumn = await tx.boardColumn.findUnique({
         where: { id: payload.columnId },
@@ -292,14 +294,20 @@ app.patch("/tasks/:taskId", async (request) => {
       }
     }
 
-    let targetColumnId = payload.columnId ?? task.columnId;
-    let targetPosition = payload.position ?? task.position;
+    let targetColumnId = payload.columnId ?? originalColumnId;
+    let targetPosition = payload.position ?? originalPosition;
 
-    if (payload.columnId && payload.columnId !== task.columnId) {
+    if (payload.columnId && payload.columnId !== originalColumnId) {
+      await tx.task.update({
+        where: { id: task.id },
+        // Temporarily free the current slot to avoid unique constraint collisions during reindexing.
+        data: { position: 0 },
+      });
+
       await tx.task.updateMany({
         where: {
-          columnId: task.columnId,
-          position: { gt: task.position },
+          columnId: originalColumnId,
+          position: { gt: originalPosition },
         },
         data: { position: { decrement: 1 } },
       });
@@ -322,20 +330,26 @@ app.patch("/tasks/:taskId", async (request) => {
           data: { position: { increment: 1 } },
         });
       }
-    } else if (payload.position && payload.position !== task.position) {
+    } else if (payload.position && payload.position !== originalPosition) {
+      await tx.task.update({
+        where: { id: task.id },
+        // Temporarily free the current slot to avoid unique constraint collisions during reindexing.
+        data: { position: 0 },
+      });
+
       const total = await tx.task.count({
-        where: { columnId: task.columnId },
+        where: { columnId: originalColumnId },
       });
       if (payload.position < 1 || payload.position > total) {
         throw app.httpErrors.badRequest("Position out of range");
       }
-      if (payload.position < task.position) {
+      if (payload.position < originalPosition) {
         await tx.task.updateMany({
           where: {
-            columnId: task.columnId,
+            columnId: originalColumnId,
             position: {
               gte: payload.position,
-              lt: task.position,
+              lt: originalPosition,
             },
           },
           data: { position: { increment: 1 } },
@@ -343,9 +357,9 @@ app.patch("/tasks/:taskId", async (request) => {
       } else {
         await tx.task.updateMany({
           where: {
-            columnId: task.columnId,
+            columnId: originalColumnId,
             position: {
-              gt: task.position,
+              gt: originalPosition,
               lte: payload.position,
             },
           },

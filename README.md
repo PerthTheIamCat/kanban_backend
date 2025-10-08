@@ -1,6 +1,6 @@
 # Kanban Backend Monorepo
 
-This workspace hosts a Fastify + Prisma implementation of a Kanban backend organised as small Node.js services. The gateway handles authentication and request routing, while dedicated services manage core domains (auth, boards, tasks, memberships, users). Everything runs without Docker – just Node.js and a PostgreSQL connection.
+This workspace hosts a Fastify + Prisma implementation of a Kanban backend organized as small Node.js services. The gateway handles authentication and request routing, while dedicated services manage core domains (auth, boards, tasks, memberships, users). Everything runs without Docker – just Node.js and a PostgreSQL connection.
 
 ## Service Overview
 
@@ -31,7 +31,7 @@ Important variables:
 
 - `DATABASE_URL` (PostgreSQL connection string)
 - `JWT_SECRET` (must match between gateway and auth-service)
-- `ALLOW_ORIGIN` (comma separated list of allowed origins for CORS)
+- `ALLOW_ORIGIN` (comma separated list of allowed origins for CORS; set it on the gateway and every service so browsers can send `GET/POST/PATCH/DELETE` requests without preflight issues)
 
 ## Install & Generate Prisma Clients
 
@@ -72,6 +72,8 @@ This spins up:
 
 You can run any service individually with `npm run dev:<name>` (for example `npm run dev:task`).
 
+> Frontend applications should call the API through the gateway (`http://localhost:4000`) only. The gateway validates JWTs, answers preflight checks, and rewrites paths before forwarding traffic to the internal services.
+
 ## Database Model
 
 The Prisma schemas mirror the provided DBML:
@@ -86,7 +88,7 @@ Columns use integer `position` fields for ordering inside their parent (boards o
 
 1. Clients authenticate through `/api/auth/login` or `/api/auth/register` (gateway proxies to auth-service).
 2. The gateway validates `Authorization: Bearer <token>` for all other routes, injects `x-user-id`, and forwards the request to the correct service.
-3. Services rely solely on `x-user-id` for authorisation checks, keeping JWT logic centralised in auth/gateway.
+3. Services rely solely on `x-user-id` for authorization checks, keeping JWT logic centralized in auth/gateway.
 
 ## API Reference
 
@@ -119,7 +121,7 @@ The gateway forwards headers to internal services and adds the `x-user-id` heade
   - Query params:
     - `q` – optional search term (substring match on username, max 50 chars)
     - `limit` – optional integer (default 10, max 50)
-  - Returns an alphabetised list of matched users
+  - Returns an alphabetized list of matched users
 - `GET /api/users/health`
   - Liveness probe
 
@@ -143,12 +145,16 @@ The gateway forwards headers to internal services and adds the `x-user-id` heade
   - Returns board metadata, ordered columns, and member list (`userId`, `username`, `role`, `addedAt`)
 - `PATCH /api/boards/:boardId`
   - Body: `{"name": "New name"}` – owner only
+- `DELETE /api/boards/:boardId`
+  - Owner only; removes the board, its columns, memberships, and tasks in a single transaction
 - `POST /api/boards/:boardId/columns`
   - Body: `{"name": "Backlog", "position": 2}` (`position` optional; inserts at end when omitted)
   - Inserts a column and reorders existing ones
 - `PATCH /api/boards/:boardId/columns/:columnId`
   - Body (at least one field): `{"name": "...", "position": 3}`
   - Renames/reorders a column inside the board
+- `DELETE /api/boards/:boardId/columns/:columnId`
+  - Removes a column and its tasks, then compacts the remaining column positions
 - `GET /api/boards/health`
   - Liveness probe
 
