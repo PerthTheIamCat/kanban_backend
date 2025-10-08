@@ -3,13 +3,8 @@ import Fastify from "fastify";
 import cors from "@fastify/cors";
 import sensible from "@fastify/sensible";
 import jwt from "@fastify/jwt";
-import { PrismaClient } from "./generated/prisma/index.js";
-import { z } from "zod";
-import bcrypt from "bcryptjs";
-
-const { compare, hash } = bcrypt;
-
-const prisma = new PrismaClient();
+import { prisma } from "./lib/prisma.js";
+import { registerAuthController } from "./controllers/authController.js";
 
 const app = Fastify({
   logger: {
@@ -49,88 +44,7 @@ app.setErrorHandler((error, _request, reply) => {
 
 app.get("/health", async () => ({ ok: true }));
 
-const credentialsSchema = z.object({
-  username: z
-    .string({ required_error: "username is required" })
-    .min(3, "username must be at least 3 characters")
-    .max(50, "username must not exceed 50 characters")
-    .regex(/^[a-zA-Z0-9_.-]+$/, "username contains invalid characters"),
-  password: z
-    .string({ required_error: "password is required" })
-    .min(8, "password must be at least 8 characters")
-    .max(200, "password must not exceed 200 characters"),
-});
-
-type Credentials = z.infer<typeof credentialsSchema>;
-
-function toUserResponse(user: { id: number; username: string; createdAt: Date }) {
-  return {
-    id: user.id,
-    username: user.username,
-    createdAt: user.createdAt.toISOString(),
-  };
-}
-
-async function buildToken(payload: { uid: number; username: string }) {
-  return app.jwt.sign(payload);
-}
-
-app.post<{ Body: Credentials }>("/auth/register", async (request, reply) => {
-  const payload = credentialsSchema.parse(request.body);
-
-  const exists = await prisma.user.findUnique({
-    where: { username: payload.username },
-  });
-  if (exists) {
-    throw app.httpErrors.conflict("Username already taken");
-  }
-
-  const hashed = await hash(payload.password, 12);
-  const user = await prisma.user.create({
-    data: {
-      username: payload.username,
-      password: hashed,
-    },
-  });
-
-  const token = await buildToken({ uid: user.id, username: user.username });
-  return reply.code(201).send({
-    accessToken: token,
-    user: toUserResponse(user),
-  });
-});
-
-app.post<{ Body: Credentials }>("/auth/login", async (request, reply) => {
-  const payload = credentialsSchema.parse(request.body);
-
-  const user = await prisma.user.findUnique({
-    where: { username: payload.username },
-  });
-  if (!user) {
-    throw app.httpErrors.unauthorized("Invalid credentials");
-  }
-
-  const isValid = await compare(payload.password, user.password);
-  if (!isValid) {
-    throw app.httpErrors.unauthorized("Invalid credentials");
-  }
-
-  const token = await buildToken({ uid: user.id, username: user.username });
-  return reply.send({
-    accessToken: token,
-    user: toUserResponse(user),
-  });
-});
-
-app.post("/auth/verify", async (request, reply) => {
-  try {
-    const payload = await request.jwtVerify<{ uid: number; username: string }>();
-    return reply.send({ valid: true, payload });
-  } catch (error) {
-    request.log.warn({ err: error }, "JWT verification failed");
-    return reply.status(401).send({ valid: false });
-  }
-});
+await registerAuthController(app);
 
 const port = Number(process.env.PORT || 4100);
 const host = process.env.HOST || "0.0.0.0";
