@@ -1,0 +1,92 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  owner
+  member
+}
+
+model Task {
+  id        Int     @id @default(autoincrement())
+  creatorId Int     @map("creator_id")
+  boardId   Int     @map("board_id")
+  columnId  Int     @map("column_id")
+  position  Int
+  title     String
+  creator   User    @relation("TaskCreator", fields: [creatorId], references: [id])
+  board     Board   @relation(fields: [boardId], references: [id])
+  column    BoardColumn @relation(fields: [columnId], references: [id])
+  assignees TaskAssignee[]
+
+  @@map("tasks")
+  @@index([boardId, columnId, position])
+  @@unique([columnId, position])
+}
+
+model TaskAssignee {
+  taskId     Int      @map("task_id")
+  userId     Int      @map("user_id")
+  assignedAt DateTime? @map("assigned_at")
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@id([taskId, userId])
+  @@map("task_assignees")
+}
+
+model Board {
+  id        Int      @id @default(autoincrement())
+  name      String   @default("untitle board")
+  ownerId   Int      @map("owner_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime? @map("updated_at")
+  columns   BoardColumn[]
+  tasks     Task[]
+  members   BoardMember[]
+
+  @@map("boards")
+}
+
+model BoardColumn {
+  id        Int      @id @default(autoincrement())
+  boardId   Int      @map("board_id")
+  name      String   @default("untitle column")
+  position  Int
+  createdAt DateTime? @map("created_at")
+  board     Board    @relation(fields: [boardId], references: [id])
+  tasks     Task[]
+
+  @@map("board_columns")
+  @@unique([boardId, position])
+}
+
+model User {
+  id         Int      @id @default(autoincrement())
+  username   String   @unique
+  password   String
+  createdAt  DateTime @default(now()) @map("created_at")
+  tasks      Task[]   @relation("TaskCreator")
+  assignments TaskAssignee[]
+  memberships BoardMember[]
+
+  @@map("users")
+}
+
+model BoardMember {
+  boardId Int  @map("board_id")
+  userId  Int  @map("user_id")
+  role    Role @default(member)
+  addedAt DateTime? @map("added_at")
+  board   Board @relation(fields: [boardId], references: [id])
+  user    User  @relation(fields: [userId], references: [id])
+
+  @@id([boardId, userId])
+  @@map("board_members")
+}

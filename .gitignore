@@ -1,0 +1,10 @@
+node_modules
+.env
+/generated/prisma
+services/*/generated
+services/*/prisma/generated
+gateway/dist
+services/*/dist
+services/*/.env
+.env.local
+dist

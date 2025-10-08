@@ -1,0 +1,29 @@
+{
+  "name": "kanban_backend",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace gateway\" \"npm run dev --workspace services/auth-service\" \"npm run dev --workspace services/board-service\" \"npm run dev --workspace services/task-service\" \"npm run dev --workspace services/user-service\" \"npm run dev --workspace services/membership-service\"",
+    "dev:gateway": "npm run dev --workspace gateway",
+    "dev:auth": "npm run dev --workspace services/auth-service",
+    "dev:board": "npm run dev --workspace services/board-service",
+    "dev:task": "npm run dev --workspace services/task-service",
+    "dev:user": "npm run dev --workspace services/user-service",
+    "dev:member": "npm run dev --workspace services/membership-service",
+    "prisma:generate": "npm run prisma:generate --workspace services/auth-service && npm run prisma:generate --workspace services/board-service && npm run prisma:generate --workspace services/task-service && npm run prisma:generate --workspace services/user-service && npm run prisma:generate --workspace services/membership-service",
+    "prisma:deploy": "npm run prisma:migrate --workspace services/auth-service && npm run prisma:migrate --workspace services/board-service && npm run prisma:migrate --workspace services/task-service && npm run prisma:migrate --workspace services/user-service && npm run prisma:migrate --workspace services/membership-service"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "private": true,
+  "workspaces": [
+    "gateway",
+    "services/*"
+  ],
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}
